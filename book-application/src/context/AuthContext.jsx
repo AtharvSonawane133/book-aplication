@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
+import axios from 'axios'
 
 const AuthContext = createContext()
 
@@ -10,59 +11,60 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const storedUser = localStorage.getItem('bookstore_user')
-    if (storedUser) {
+    const storedToken = localStorage.getItem('bookstore_token')
+    if (storedUser && storedToken) {
       try {
         const parsed = JSON.parse(storedUser)
         setUser(parsed)
         setIsAuthenticated(true)
+        axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`
       } catch {
         localStorage.removeItem('bookstore_user')
+        localStorage.removeItem('bookstore_token')
       }
     }
   }, [])
 
-  const login = (email, password) => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        const users = JSON.parse(localStorage.getItem('bookstore_users') || '[]')
-        const found = users.find((u) => u.email === email && u.password === password)
-        if (found) {
-          const { password, ...safeUser } = found
-          setUser(safeUser)
-          setIsAuthenticated(true)
-          localStorage.setItem('bookstore_user', JSON.stringify(safeUser))
-          resolve(safeUser)
-        } else {
-          reject(new Error('Invalid email or password'))
-        }
-      }, 500)
-    })
+  const login = async (email, password) => {
+    try {
+      const res = await axios.post('http://localhost:4000/api/users/login', { email, password })
+      const { token, user: userData } = res.data
+      setUser(userData)
+      setIsAuthenticated(true)
+      localStorage.setItem('bookstore_user', JSON.stringify(userData))
+      localStorage.setItem('bookstore_token', token)
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
+      return userData
+    } catch (err) {
+      throw new Error(err.response?.data?.message || 'Login failed')
+    }
   }
 
-  const signup = (name, email, password) => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        const users = JSON.parse(localStorage.getItem('bookstore_users') || '[]')
-        if (users.find((u) => u.email === email)) {
-          reject(new Error('User already exists with this email'))
-          return
-        }
-        const newUser = { id: Date.now(), name, email, password }
-        users.push(newUser)
-        localStorage.setItem('bookstore_users', JSON.stringify(users))
-        const { password: _, ...safeUser } = newUser
-        setUser(safeUser)
-        setIsAuthenticated(true)
-        localStorage.setItem('bookstore_user', JSON.stringify(safeUser))
-        resolve(safeUser)
-      }, 500)
-    })
+  const signup = async (name, email, password) => {
+    try {
+      const res = await axios.post('http://localhost:4000/api/users/signup', {
+        fullName: name,
+        email,
+        password
+      })
+      const { token, user: userData } = res.data
+      setUser(userData)
+      setIsAuthenticated(true)
+      localStorage.setItem('bookstore_user', JSON.stringify(userData))
+      localStorage.setItem('bookstore_token', token)
+      axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
+      return userData
+    } catch (err) {
+      throw new Error(err.response?.data?.message || 'Signup failed')
+    }
   }
 
   const logout = () => {
     setUser(null)
     setIsAuthenticated(false)
     localStorage.removeItem('bookstore_user')
+    localStorage.removeItem('bookstore_token')
+    delete axios.defaults.headers.common['Authorization']
   }
 
   const openAuthModal = (tab = 'login') => {
@@ -74,7 +76,6 @@ export const AuthProvider = ({ children }) => {
     setShowAuthModal(false)
   }
 
-  // Track book view in browsing history
   const addToHistory = (bookId) => {
     if (!user) return
     const key = `bookstore_history_${user.id}`
@@ -86,7 +87,6 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem(key, JSON.stringify(trimmed))
   }
 
-  // Track book purchase
   const addPurchase = (bookId) => {
     if (!user) return
     const key = `bookstore_purchases_${user.id}`
@@ -119,3 +119,4 @@ export const AuthProvider = ({ children }) => {
 }
 
 export const useAuth = () => useContext(AuthContext)
+

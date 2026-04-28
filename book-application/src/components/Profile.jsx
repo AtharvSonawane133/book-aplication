@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import axios from 'axios'
 import { useAuth } from '../context/AuthContext'
 import Navbar from './Navbar'
 import Footer from './Footer'
-import CourseData from '../DB/CourseData.json'
-import List from '../DB/List.json'
 
 const Profile = () => {
   const { isAuthenticated, user } = useAuth()
@@ -18,31 +17,37 @@ const Profile = () => {
       navigate('/')
       return
     }
-    const allBooks = [...CourseData, ...List]
-    const storedPurchases = JSON.parse(localStorage.getItem(`bookstore_purchases_${user?.id}`) || '[]')
+
+    const fetchPurchases = async () => {
+      try {
+        const res = await axios.get('http://localhost:4000/api/purchase/my')
+        setPurchases(
+          (res.data || []).map((purchase) => ({
+            ...purchase,
+            type: 'purchase',
+            book: purchase.bookId,
+            date: purchase.createdAt || purchase.updatedAt || new Date().toISOString()
+          }))
+        )
+      } catch (error) {
+        console.error('Failed to load purchases', error)
+      }
+    }
+
+    fetchPurchases()
+
     const storedHistory = JSON.parse(localStorage.getItem(`bookstore_history_${user?.id}`) || '[]')
-
-    const enrichedPurchases = storedPurchases.map((p) => {
-      const book = allBooks.find((b) => b.id === p.bookId)
-      return { ...p, book }
-    }).filter((p) => p.book)
-
-    const enrichedHistory = storedHistory.map((h) => {
-      const book = allBooks.find((b) => b.id === h.bookId)
-      return { ...h, book }
-    }).filter((h) => h.book)
-
-    setPurchases(enrichedPurchases)
-    setHistory(enrichedHistory)
-  }, [isAuthenticated, user, navigate])
+    setHistory(storedHistory)
+  }, [isAuthenticated, navigate, user?.id])
 
   if (!isAuthenticated) return null
 
-  const totalSpent = purchases.reduce((sum, p) => sum + (p.book?.price || 0), 0)
+  const totalSpent = purchases.reduce((sum, p) => sum + (parseFloat(p.book?.price) || 0), 0)
+  const membershipDate = user?.id
+    ? new Date(parseInt(user.id.substring(0, 8), 16) * 1000).toLocaleDateString('en-IN')
+    : 'N/A'
 
-  const getBookImage = (book) => {
-    return book?.image || 'https://via.placeholder.com/150'
-  }
+  const getBookImage = (book) => book?.image || 'https://via.placeholder.com/150'
 
   return (
     <>
@@ -53,14 +58,14 @@ const Profile = () => {
           <div className="bg-white rounded-2xl shadow-lg p-8 mb-6">
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="w-24 h-24 bg-blue-600 rounded-full flex items-center justify-center text-white text-3xl font-bold">
-                {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+                {user?.fullName?.charAt(0)?.toUpperCase() || 'U'}
               </div>
               <div className="text-center md:text-left">
-                <h1 className="text-3xl font-bold text-gray-800">{user?.name || 'User'}</h1>
+                <h1 className="text-3xl font-bold text-gray-800">{user?.fullName || 'User'}</h1>
                 <p className="text-gray-600">{user?.email}</p>
                 <div className="flex flex-wrap gap-3 mt-3 justify-center md:justify-start">
                   <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
-                    Member since {new Date(user?.id || Date.now()).toLocaleDateString('en-IN')}
+                    Member since {membershipDate}
                   </span>
                   <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
                     {purchases.length} Purchases
@@ -149,11 +154,11 @@ const Profile = () => {
                           <div key={idx} className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg">
                             <img
                               src={getBookImage(item.book)}
-                              alt={item.book?.name}
+                              alt={item.book?.bookName || item.book?.name}
                               className="w-12 h-16 object-cover rounded"
                             />
                             <div className="flex-1">
-                              <p className="font-semibold text-gray-800">{item.book?.name}</p>
+                              <p className="font-semibold text-gray-800">{item.book?.bookName || item.book?.name}</p>
                               <p className="text-sm text-gray-500">
                                 {item.type === 'purchase' ? 'Purchased' : 'Viewed'} on{' '}
                                 {new Date(item.date).toLocaleDateString('en-IN')}
@@ -192,11 +197,11 @@ const Profile = () => {
                         <div key={idx} className="flex gap-4 p-4 bg-gray-50 rounded-lg border border-gray-100">
                           <img
                             src={getBookImage(purchase.book)}
-                            alt={purchase.book?.name}
+                            alt={purchase.book?.bookName || purchase.book?.name}
                             className="w-20 h-28 object-cover rounded-lg"
                           />
                           <div className="flex-1">
-                            <h4 className="font-bold text-gray-800">{purchase.book?.name}</h4>
+                            <h4 className="font-bold text-gray-800">{purchase.book?.bookName || purchase.book?.name}</h4>
                             <p className="text-sm text-gray-600">{purchase.book?.title}</p>
                             <p className="text-sm text-gray-500 mt-1">Author: {purchase.book?.author || 'Unknown'}</p>
                             <div className="flex items-center justify-between mt-2">

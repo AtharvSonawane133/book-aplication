@@ -21,7 +21,7 @@ const Hero = () => {
             </p>
             {isAuthenticated ? (
               <div className="space-y-3">
-                <p className="text-xl font-semibold">Hello, {user?.name || 'Reader'}!</p>
+                <p className="text-xl font-semibold">Hello, {user?.fullName || 'Reader'}!</p>
                 <button className="btn btn-outline btn-error" onClick={logout}>
                   Logout
                 </button>

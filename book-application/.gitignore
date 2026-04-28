@@ -53,3 +53,7 @@ Desktop.ini
 src/App.css
 public/vite.svg
 TODO.md
+
+# Package files
+package.json
+package-lock.json
